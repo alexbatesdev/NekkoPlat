@@ -29,6 +29,8 @@ export default class Camera {
         this.maxOffset = 1 - this.offsetBounds;
         this.minOffset = this.offsetBounds;
         this.lookahead = 0.05;
+        // Scroll-space constraints (in px), set by camera zones. Null axis = unconstrained.
+        this.bounds = null;
         this.initStyles();
 
         // References to game dependencies
@@ -75,6 +77,62 @@ export default class Camera {
         this.debugProvider = debugProvider;
     }
 
+    // Narrows in any provided axis bounds (in scroll px) toward their intersection with
+    // whatever's already set this frame, so overlapping zones combine deterministically
+    // instead of the last zone to run simply overwriting the others. Pass undefined to
+    // leave an axis untouched. A zone narrower than the camera viewport reports its min/max
+    // reversed (its own "collapse to center" quirk), so each pair is normalized before merging.
+    setBounds({ minX, maxX, minY, maxY } = {}) {
+        if (!this.bounds) this.bounds = { minX: null, maxX: null, minY: null, maxY: null };
+        if (minX !== undefined && maxX !== undefined) {
+            const lo = Math.min(minX, maxX);
+            const hi = Math.max(minX, maxX);
+            this.bounds.minX = this.bounds.minX == null ? lo : Math.max(this.bounds.minX, lo);
+            this.bounds.maxX = this.bounds.maxX == null ? hi : Math.min(this.bounds.maxX, hi);
+        }
+        if (minY !== undefined && maxY !== undefined) {
+            const lo = Math.min(minY, maxY);
+            const hi = Math.max(minY, maxY);
+            this.bounds.minY = this.bounds.minY == null ? lo : Math.max(this.bounds.minY, lo);
+            this.bounds.maxY = this.bounds.maxY == null ? hi : Math.min(this.bounds.maxY, hi);
+        }
+        this.warnIfBoundsConflict();
+    }
+
+    // If two overlapping zones disagree so hard there's no valid range left, surface that
+    // instead of silently collapsing the camera to a single point.
+    warnIfBoundsConflict() {
+        if (!gameInstance.debug) return;
+        if (this.bounds.minX != null && this.bounds.maxX != null && this.bounds.minX > this.bounds.maxX) {
+            console.warn("Camera zones conflict on the X axis: active zones share no overlapping range.");
+        }
+        if (this.bounds.minY != null && this.bounds.maxY != null && this.bounds.minY > this.bounds.maxY) {
+            console.warn("Camera zones conflict on the Y axis: active zones share no overlapping range.");
+        }
+    }
+
+    // Called once per frame before level objects run, so zones can re-apply bounds while active.
+    resetBounds() {
+        this.bounds = null;
+    }
+
+    clampScrollPosition(x, y) {
+        if (!this.bounds) return { x, y };
+        let clampedX = x;
+        let clampedY = y;
+        if (this.bounds.minX != null && this.bounds.maxX != null) {
+            const min = Math.min(this.bounds.minX, this.bounds.maxX);
+            const max = Math.max(this.bounds.minX, this.bounds.maxX);
+            clampedX = Math.min(Math.max(x, min), max);
+        }
+        if (this.bounds.minY != null && this.bounds.maxY != null) {
+            const min = Math.min(this.bounds.minY, this.bounds.maxY);
+            const max = Math.max(this.bounds.minY, this.bounds.maxY);
+            clampedY = Math.min(Math.max(y, min), max);
+        }
+        return { x: clampedX, y: clampedY };
+    }
+
     update() {
         // TODO: 🐢💭
         // I'm thinking instead of a "following player" boolean
@@ -102,19 +160,24 @@ export default class Camera {
         this.targetX = (this.player.x + (this.player.element.getBoundingClientRect().width / 2)) - (this.element.getBoundingClientRect().width - 80) * this.offsetX;
         this.targetY = (this.player.y + (this.player.element.getBoundingClientRect().height / 2)) - (this.element.getBoundingClientRect().height - 80) * this.offsetY;
 
+        // Clamp the target (not the eased result) so entering/leaving a bounded zone eases
+        // toward the boundary via the normal smoothing instead of snapping instantly.
+        const clampedTarget = this.clampScrollPosition(this.targetX, this.targetY);
+
         this.element.scrollTo(
-            currentX + (this.targetX - currentX) * this.smoothing,
-            currentY + (this.targetY - currentY) * this.smoothing
+            currentX + (clampedTarget.x - currentX) * this.smoothing,
+            currentY + (clampedTarget.y - currentY) * this.smoothing
         );
     }
 
     snapToPlayer() {
         if (!this.player) return;
         this.followPlayer = false;
-        this.element.scrollTo(
+        const next = this.clampScrollPosition(
             (this.player.x + (this.player.element.getBoundingClientRect().width / 2)) - (this.element.getBoundingClientRect().width - 80) * this.offsetX,
             (this.player.y + (this.player.element.getBoundingClientRect().height / 2)) - (this.element.getBoundingClientRect().height - 80) * this.offsetY
         );
+        this.element.scrollTo(next.x, next.y);
         this.followPlayer = true;
     }
 

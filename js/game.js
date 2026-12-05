@@ -107,14 +107,16 @@ class Game {
         }
     }
 
-    start() {
+    async start() {
         this.initCamera();
         this.initPauseScreen();
         this.lastTime = performance.now();
         this.accumulator = 0;
         this.fixedDelta = 1 / 60; // 60 FPS simulation step
+        if (this.player) {
+            await this.player.start();
+        }
         requestAnimationFrame(this.update.bind(this));
-        this.player.start();
     }
 
     update(timestamp) {
@@ -128,6 +130,7 @@ class Game {
             this.processInput();
             if (!this.paused) {
                 this.player.update();
+                this.camera.resetBounds();
                 this.level.update();
                 this.camera.update();
                 this.level.updateParallaxLayers(this.camera.element);

@@ -37,6 +37,8 @@ export default class Player {
         this.coyoteTime = null;
         this.preJumpAllowance = null;
         this.maxAirJumps = null;
+        this.wallJumpForce = null;
+        this.airJumpNudgeForce = null;
         this.initConfig();
         // Character state variables
         //   Position/Respawn
@@ -61,6 +63,8 @@ export default class Player {
         this.coyoteTimer = 0;
         this.coyoteTimeActive = false;
         this.dropTimer = 0;
+        // Frames left where the wall-jump kick is exempt from the max-velocity clamp
+        this.wallJumpBoostTimer = 0;
         //   Animation
         this.currentAnimation = 'idle';
         //   Interaction
@@ -79,6 +83,57 @@ export default class Player {
 
         // This lets the HTML as well as the console access the player object
         window.player = this;
+    }
+
+    async loadTemplate() {
+        let src = this.element.getAttribute('data-src') ||
+                  this.element.getAttribute('src') ||
+                  this.element.getAttribute('data-template');
+
+        if (src) {
+            try {
+                const response = await fetch(src);
+                if (response.ok) {
+                    const htmlText = await response.text();
+                    const temp = document.createElement('div');
+                    temp.innerHTML = htmlText.trim();
+
+                    const rootEl = temp.querySelector('#player') || temp.firstElementChild;
+                    if (rootEl && temp.children.length === 1 && rootEl.tagName.toLowerCase() === 'div') {
+                        Array.from(rootEl.attributes).forEach(attr => {
+                            if (attr.name !== 'id' && attr.name !== 'src' && attr.name !== 'data-src' && attr.name !== 'data-template') {
+                                if (attr.name === 'class') {
+                                    this.element.classList.add(...attr.value.split(/\s+/).filter(Boolean));
+                                } else if (attr.name === 'style') {
+                                    this.element.style.cssText += ';' + attr.value;
+                                } else {
+                                    this.element.setAttribute(attr.name, attr.value);
+                                }
+                            }
+                        });
+                        this.element.innerHTML = rootEl.innerHTML;
+                    } else {
+                        this.element.innerHTML = htmlText;
+                    }
+                } else {
+                    console.warn(`Failed to fetch player template from ${src}: HTTP ${response.status}`);
+                }
+            } catch (e) {
+                console.warn(`Failed to fetch player template from ${src}:`, e);
+            }
+        }
+
+        this.animationElement = this.element.querySelector(".animation-container");
+        if (!this.animationElement) {
+            this.animationElement = document.createElement("div");
+            this.element.appendChild(this.animationElement);
+        }
+        this.animationManager = new GifAnimationManager(this.animationElement);
+
+        this.initConfig();
+        if (this.interactionBox) {
+            this.interactionBox.initElements();
+        }
     }
 
     initConfig() {
@@ -100,36 +155,38 @@ export default class Player {
         this.coyoteTime = this.setConfigItem('coyoteTime', 100);
         this.preJumpAllowance = this.setConfigItem('preJumpAllowance', 10);
         this.maxAirJumps = this.setConfigItem('maxAirJumps', 1);
+        this.wallJumpForce = this.setConfigItem('wallJumpForce', 12);
+        this.airJumpNudgeForce = this.setConfigItem('airJumpNudgeForce', 6);
     }
 
     initStyles() {
         let element = this.element;
         element.style.position = "absolute";
         element.style.zIndex = 2;
+        if (gameInstance.level && gameInstance.level.element && element.parentNode !== gameInstance.level.element) {
+            gameInstance.level.element.appendChild(element);
+        }
         const configElement = this.element.querySelector(".config");
         if (configElement) this.element.querySelector(".config").style.display = "none";
     }
 
     setConfigItem(configItem, default_value) {
         if (!this.configElement) {
-            console.warn(
-                `No player config element found for ${configItem}, using default value: ${default_value}`,
-            );
             return default_value;
         }
         const configItemElement = this.configElement.querySelector(`.${configItem}`);
         if (configItemElement) {
             return Number(configItemElement.innerHTML);
         } else {
-            console.warn(
-                `No config element found for ${configItem}, using default value: ${default_value}`,
-            );
             return default_value;
         }
     }
 
-    start() {
-        this.respawnScreen = this.element.parentNode;
+    async start() {
+        this.respawnScreen = this.element.closest('.screen') ||
+                             document.querySelector('.level > .screen') ||
+                             document.querySelector('.screen');
+        await this.loadTemplate();
         this.spawn();
     }
 
@@ -157,7 +214,7 @@ export default class Player {
 
         const playerSpawnXRelativeToScreen = getComputedStyle(document.documentElement).getPropertyValue('--player-spawn-x');
         const playerSpawnYRelativeToScreen = getComputedStyle(document.documentElement).getPropertyValue('--player-spawn-y');
-        const screenRect = this.respawnScreen.getBoundingClientRect();
+        const screenRect = this.respawnScreen ? this.respawnScreen.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight };
         const width = this.element.getBoundingClientRect().width;
         const height = this.element.getBoundingClientRect().height;
 
@@ -202,24 +259,31 @@ export default class Player {
         let yValue = parseValue(playerSpawnYRelativeToScreen, 'y');
 
         debugLog(`Spawning player at (${xValue}, ${yValue}) relative to screen`);
-        this.x = xValue - (width / 2);
-        this.y = yValue - (height / 2);
+        this.spawnAt(xValue, yValue, this.respawnScreen);
         this.setCheckpoint(xValue, yValue, this.respawnScreen);
-        this.updateTransform();
     }
 
     spawnAt(playerSpawnXRelativeToScreen, playerSpawnYRelativeToScreen, screen) {
-        let screensToTheLeft = 0;
-        let screensToTheTop = 0;
-        screen.classList.forEach(className => {
-            if (className.includes("screen-")) {
-                screensToTheLeft = Number(className.split("-")[1]);
-                screensToTheTop = Number(className.split("-")[2]);
-            }
-        });
-        this.x = (playerSpawnXRelativeToScreen) + (screensToTheLeft * screen.getBoundingClientRect().width) - (this.element.getBoundingClientRect().width / 2);
-        this.y = (playerSpawnYRelativeToScreen) + (screensToTheTop * screen.getBoundingClientRect().height) - (this.element.getBoundingClientRect().height / 2);
+        if (!screen) return;
+        if (gameInstance.level && gameInstance.level.element && this.element.parentNode !== gameInstance.level.element) {
+            gameInstance.level.element.appendChild(this.element);
+        }
+        const levelElement = gameInstance.level ? gameInstance.level.element : document.querySelector('.level');
+        const levelRect = levelElement ? levelElement.getBoundingClientRect() : { left: 0, top: 0 };
+        const screenRect = screen.getBoundingClientRect();
+
+        const screenWorldX = screenRect.left - levelRect.left;
+        const screenWorldY = screenRect.top - levelRect.top;
+
+        const width = this.element.getBoundingClientRect().width;
+        const height = this.element.getBoundingClientRect().height;
+
+        this.x = screenWorldX + playerSpawnXRelativeToScreen - (width / 2);
+        this.y = screenWorldY + playerSpawnYRelativeToScreen - (height / 2);
         this.updateTransform();
+        if (gameInstance.camera) {
+            gameInstance.camera.snapToPlayer();
+        }
     }
 
     setCheckpointScreen(checkpoint_screen) {
@@ -240,9 +304,11 @@ export default class Player {
     update() {
         this.processInput();
         this.physics.applyPhysics(this, this.collision.state);
+        if (this.wallJumpBoostTimer > 0) this.wallJumpBoostTimer--;
 
         const steps = Math.ceil(Math.max(Math.abs(this.velocityX), Math.abs(this.velocityY)));
         const iterations = Math.max(1, steps);
+        this.collision.resetState();
         for (let i = 0; i < iterations; i++) {
             this.x += this.velocityX / iterations;
             this.y += this.velocityY / iterations;
@@ -358,13 +424,24 @@ export default class Player {
         ) {
             this.jumpProcessed = true;
             this.jumpInProgress = true;
-            if (!this.grounded && !(this.collision.state.left > 0 || this.collision.state.right > 0 || this.coyoteTimeActive)) {
+            const isAirJump = !this.grounded && !(this.collision.state.left > 0 || this.collision.state.right > 0 || this.coyoteTimeActive);
+            if (isAirJump) {
                 this.airJumps += 1;
+                const input = gameInstance.inputManager;
+                if (input.isActionActive('moveLeft')) {
+                    this.velocityX -= this.airJumpNudgeForce;
+                } else if (input.isActionActive('moveRight')) {
+                    this.velocityX += this.airJumpNudgeForce;
+                }
             }
-            if (this.collision.state.left > 0) {
-                this.velocityX += 12;
-            } else if (this.collision.state.right > 0) {
-                this.velocityX -= 12;
+            // Only kick off a wall when jumping from the air - a grounded jump next to
+            // a wall is just a normal jump, not a wall jump.
+            if (!this.grounded && this.collision.state.left > 0) {
+                this.velocityX += this.wallJumpForce;
+                this.wallJumpBoostTimer = 10;
+            } else if (!this.grounded && this.collision.state.right > 0) {
+                this.velocityX += -this.wallJumpForce;
+                this.wallJumpBoostTimer = 10;
             }
             this.velocityY = -this.jumpForce;
         } else if (this.airJumps >= this.maxAirJumps && !this.grounded) {

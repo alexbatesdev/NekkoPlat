@@ -51,54 +51,24 @@ export class CollisionDetection {
     return trackedObjects;
   }
 
+  // Called once per game-loop frame, before the position-integration substeps,
+  // so a contact detected in an earlier substep survives to the end of the frame
+  // instead of being wiped out by a later substep that no longer overlaps.
+  resetState() {
+    this.state = { left: 0, right: 0, top: 0, bottom: 0 };
+  }
+
   applyCollisions(object, collisionObjects) {
     this.checkOutOfBounds(object);
     object.updateTransform?.();
     const trackedObjects = this.getTrackedObjects(collisionObjects);
     this.checkTriggerCollisions(object, trackedObjects.triggerObjects);
-    let horizontal_collision_count = this.checkHorizontalCollisions(
-      object,
-      trackedObjects.solidObjects
-    );
-    let vertical_collision_count = this.checkVerticalCollisions(
-      object,
-      trackedObjects.solidObjects
-    );
-    let slope_collision_count = this.checkSlopeCollisions(
-      object,
-      trackedObjects.slopeObjects
-    );
-    if (horizontal_collision_count <= 0) {
-      this.state = {
-        left: 0,
-        right: 0,
-        top: this.state.top,
-        bottom: this.state.bottom,
-      };
-    }
-    if (vertical_collision_count <= 0 && slope_collision_count <= 0) {
-      this.state = {
-        left: this.state.left,
-        right: this.state.right,
-        top: 0,
-        bottom: 0,
-      };
-    }
-    if (
-      vertical_collision_count == 0 &&
-      horizontal_collision_count == 0 &&
-      slope_collision_count == 0
-    ) {
-      this.state = {
-        left: 0,
-        right: 0,
-        top: 0,
-        bottom: 0,
-      };
-    }
+    this.checkSolidCollisions(object, trackedObjects.solidObjects);
+    this.checkSlopeCollisions(object, trackedObjects.slopeObjects);
 
     this.queueSlopeDebugDraw(object, trackedObjects.slopeObjects);
   }
+
 
   checkTriggerCollisions(object, triggerObjects) {
     const playerRect = object.element.getBoundingClientRect();
@@ -111,68 +81,55 @@ export class CollisionDetection {
     });
   }
 
-  checkVerticalCollisions(object, collisionObjects) {
-    let collisionCount = 0;
+  // Resolves each overlapping solid along whichever axis has the shallower
+  // penetration, so a corner graze during a jump/wall-slide only ever
+  // resolves as a floor/ceiling hit OR a wall hit, never both at once.
+  checkSolidCollisions(object, collisionObjects) {
+    let horizontalCollisionCount = 0;
+    let verticalCollisionCount = 0;
     collisionObjects.forEach((collisionObject) => {
       if (!collisionObject.enabled) return;
       const el = collisionObject.element;
       const playerRect = object.element.getBoundingClientRect();
       const collisionRect = el.getBoundingClientRect();
-      if (intersects(playerRect, collisionRect)) {
-        const collision = getCollisionOverlap(playerRect, collisionRect);
-        if (
-          collision.bottom > 0 &&
-          collisionObject.element.classList.contains("solid")
-        ) {
-          collisionCount++;
+      if (!intersects(playerRect, collisionRect)) return;
+
+      const collision = getCollisionOverlap(playerRect, collisionRect);
+      const horizontalDepth = collision.left || collision.right || 0;
+      const verticalDepth = collision.top || collision.bottom || 0;
+      if (!horizontalDepth && !verticalDepth) return;
+
+      const resolveVertical = verticalDepth > 0 && (!horizontalDepth || verticalDepth <= horizontalDepth);
+
+      if (resolveVertical) {
+        if (collision.bottom > 0) {
+          verticalCollisionCount++;
           this.state.bottom = collision.bottom;
           object.y -= collision.bottom;
           object.velocityY = 0;
         }
-        if (
-          collision.top > 0 &&
-          collisionObject.element.classList.contains("solid")
-        ) {
-          collisionCount++;
+        if (collision.top > 0) {
+          verticalCollisionCount++;
           this.state.top = collision.top;
           object.y += collision.top;
           object.velocityY = 0;
         }
-      }
-    });
-    return collisionCount;
-  }
-
-  checkHorizontalCollisions(object, collisionObjects) {
-    let collisionCount = 0;
-    collisionObjects.forEach((collisionObject) => {
-      if (!collisionObject.enabled) return;
-      const el = collisionObject.element;
-      const playerRect = object.element.getBoundingClientRect();
-      const collisionRect = el.getBoundingClientRect();
-      if (intersects(playerRect, collisionRect)) {
-        const collision = getCollisionOverlap(playerRect, collisionRect);
-        if (
-          collision.left > 0 &&
-          collisionObject.element.classList.contains("solid")
-        ) {
+      } else {
+        if (collision.left > 0) {
+          horizontalCollisionCount++;
           this.state.left = collision.left;
           object.x += collision.left;
           object.velocityX = 0;
-          collisionCount++;
         }
-        if (
-          collision.right > 0 &&
-          collisionObject.element.classList.contains("solid")
-        ) {
-          collisionCount++;
+        if (collision.right > 0) {
+          horizontalCollisionCount++;
           this.state.right = collision.right;
           object.x -= collision.right;
           object.velocityX = 0;
         }
       }
     });
-    return collisionCount;
+    return { horizontalCollisionCount, verticalCollisionCount };
   }
 
   evaluateSlopeEquation(slopeElement, x) {
