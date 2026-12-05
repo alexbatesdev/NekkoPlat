@@ -9,10 +9,12 @@
     <!--
         Same import setup as ../minimal-import/: only css/global.css (structural) and
         js/platformer.js (engine) are required, plus this example's own object styling.
-        Demonstrates the two parallax mechanisms:
+        Demonstrates the parallax mechanisms:
         - local, per-screen parallax objects (the pillars): class="object plax z-N"
         - a level-wide parallax layer that persists across every screen (the sun):
           a direct child of .level with class="parallax-layer"
+        - horizon-driven layers (the road and street lamps): data-horizon on .level sets the
+          horizon once, then each layer's depth, scale and skew are derived from it
     -->
     <link rel="stylesheet" href="../../css/reset.css">
     <link rel="stylesheet" href="../../css/global.css">
@@ -31,10 +33,22 @@
 
 <body>
     <div id="viewport">
-        <div class="level grid-3x1 contain" id="level-one">
+        <div class="level grid-3x1 contain" id="level-one" data-horizon="50%" data-ground="100% - 50px">
             <!-- Level-wide parallax layer: persists across all 3 screens, moves slower than
                  the world (low depth) so it reads as a distant background object. -->
             <div class="parallax-layer sun noplax-y" data-plax-depth="0.05"></div>
+            <!-- Ground plane: rows skew about the horizon so the near end slides faster. Its centre
+                 line is the road's axis; the vanishing point (screen centre by default) pulls
+                 that axis toward it, so the road runs straight back when you stand on it. -->
+            <div class="parallax-layer road" data-plax-plane="skew"></div>
+            <!-- Street lamps: data-plax-ground="k" stands them at depth k (1 = nearest, 0 = at
+                 the horizon). Their CSS left/bottom is where they stand on the ground line. -->
+            <div class="parallax-layer street-lamp lamp-left" data-plax-ground="0.3"></div>
+            <div class="parallax-layer street-lamp lamp-right" data-plax-ground="0.3"></div>
+            <div class="parallax-layer street-lamp lamp-left" data-plax-ground="0.55"></div>
+            <div class="parallax-layer street-lamp lamp-right" data-plax-ground="0.55"></div>
+            <div class="parallax-layer street-lamp lamp-left" data-plax-ground="0.8"></div>
+            <div class="parallax-layer street-lamp lamp-right" data-plax-ground="0.8"></div>
 
             <div class="screen">
                 <!-- width/height are required on the player element; the engine doesn't set them -->

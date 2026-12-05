@@ -1,0 +1,59 @@
+/*
+    Same rationale as ../minimal-import/minimal-import.css: this project's platformer.css
+    theme isn't imported, so this level supplies its own minimal object appearance.
+*/
+
+.floor {
+    --height: 50px;
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: var(--height);
+    background-color: #5b3a29;
+}
+
+.solid {
+    background-color: rebeccapurple;
+}
+
+/* Flat ground plane: width is its width at the nearest line, height is how far it reaches
+   toward the horizon (the tail is clipped by the root's overflow). The dashes are plain
+   gradients; perspective foreshortens them. */
+.road {
+    left: calc(50% - 12.5%);
+    width: 25%;
+    height: 8000px;
+    background-color: #494b50;
+    background-image: repeating-linear-gradient(to bottom, #e8e8e8 0 120px, transparent 120px 240px);
+    background-size: 3% 100%;
+    background-position: 50% 0;
+    background-repeat: no-repeat;
+}
+
+/* Authored at its nearest size; the horizon system scales it by depth. left is where it stands
+   on the ground line: just outside the road's near edge (40.5vw from the road's centre line). */
+.street-lamp {
+    width: 12px;
+    height: 160px;
+    background-color: #8a8d93;
+}
+
+.lamp-left {
+    left: calc(50% - 40.5vw - 6px);
+}
+
+.lamp-right {
+    left: calc(50% + 40.5vw - 6px);
+}
+
+.street-lamp::before {
+    content: "";
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    width: 28px;
+    height: 28px;
+    transform: translateX(-50%);
+    background-color: #ffe14d;
+}

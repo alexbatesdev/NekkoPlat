@@ -87,6 +87,72 @@ Authoring notes:
 - Positive `z-*` values can be used for foreground decorative layers that move faster than the world.
 - Use `data-plax-depth`, `data-plax-depth-x`, or `data-plax-depth-y` to override the z-derived depth when needed.
 - Use `data-plax-scale` for optional scale, `data-plax-offset-x` / `data-plax-offset-y` for static offsets, and `noplax-x` / `noplax-y` to lock an axis.
+- Use `data-plax-skew-x` / `data-plax-skew-y` to skew a layer by hand as its
+  parallax displacement changes. Values are degrees per pixel (for example,
+  `0.05` produces 5 degrees of skew at 100 pixels of drift), and the direction
+  reverses automatically when the camera crosses the layer. Set
+  `transform-origin` in CSS to anchor the skew. These skew attributes also work
+  on screen-local `.object.plax` elements. For ground planes and things standing
+  on them, prefer [Horizon Parallax](#horizon-parallax), which derives all of
+  this from one horizon line.
+
+## Horizon Parallax
+
+For scenes with a ground receding to a horizon (a road going off into the
+distance), declare the horizon once and let every layer derive its depth from
+where it sits relative to it. For a ground point `d` below the horizon, depth is
+`k = d / D0`, where `D0` is the distance from the horizon down to the ground line
+(the line that moves 1:1 with the world). `k = 1` on the ground line and `k = 0`
+at the horizon. That one number drives parallax speed, scale and, for planes,
+skew or 3D tilt, so there is no per-layer depth/skew tuning.
+
+```html
+<div class="level" id="level-one" data-horizon="50%" data-ground="100% - 50px">
+  <!-- Something lying on the ground; its centre line is the road's axis -->
+  <div class="parallax-layer road" data-plax-plane="skew"></div>
+  <!-- Something standing on it, at depth 0.55; its CSS left/bottom is where it stands
+       on the ground line, just outside the road's edge -->
+  <div class="parallax-layer street-lamp" data-plax-ground="0.55"></div>
+  ...
+</div>
+```
+
+Level attributes (on `.level`; horizon layers need `data-horizon`):
+- `data-horizon`: horizon height measured with the camera at its lowest position,
+  as `%` of the viewport height or px. Required. A lower horizon (smaller distance down to the
+  ground line) makes ground planes swing harder as the camera moves, a higher one calmer.
+- `data-ground`: the ground line (depth 1), same units, and sums like `100% - 50px` work. Default
+  `100%`, the bottom of the screen. Set it to where the player's feet stand (e.g. the top of the
+  floor) so ground-level layers stay pinned to the floor. It is a fixed authored line, not the
+  player's position.
+- `data-horizon-follow` (0-1, default `0.5`): how much the horizon follows vertical
+  camera movement. `1` pins it to the world like a painted sky; `0` keeps it fixed on screen.
+- `data-vanish-x`: where the vanishing point sits on screen, as `%` of the viewport width or px.
+  Default `50%`, the screen centre. It is a fixed spot on screen, so a road whose centre line is
+  at the screen centre runs straight back, and veers sideways as the camera moves off it.
+
+Layer attributes (on `.parallax-layer`):
+- `data-plax-ground`: marks an upright object standing on the ground. Its depth comes from
+  where its bottom edge sits, or give it explicitly, e.g. `data-plax-ground="0.55"`. Its authored
+  x is where it stands on the ground line, and it converges toward the vanishing point with depth.
+  It is scaled by depth about its bottom centre, so author it at its nearest size. Depth, scale
+  and z-order (nearer draws over farther, unless you set a `z-*`) are all derived.
+- `data-plax-plane`: marks a flat ground plane (road, floor), in one of two modes. The
+  plane's horizontal centre is its axis and is carried toward the vanishing point.
+
+Plane modes:
+- `data-plax-plane="skew"` (default): one 2D skew pivoting on the horizon. Cheap and flexible
+  for hand-drawn art; the plane's top edge should sit on the horizon and its bottom on the
+  ground line, and you draw any converging edges yourself (e.g. a triangle `clip-path` whose
+  apex is at the top centre). Textures do not foreshorten. See `examples/minimal-parallax/`.
+- `data-plax-plane="3d"`: real CSS perspective. Author a flat rectangle: its width is its
+  width at the ground line and its height is how far it reaches toward the horizon. Edges converge and
+  textures foreshorten on their own. Its near edge is pinned to the ground line. Use
+  `data-plax-perspective` (px) to change the perspective distance. Very tall planes cost
+  raster memory, and the far end is a flat edge you can hide with a mask. See `examples/minimal-horizon-3d/`.
+
+Horizon layers ignore `data-plax-depth`, `noplax-x`/`noplax-y` and the manual skew attributes.
+Horizon support is only for level-wide `.parallax-layer` elements, not screen-local `.plax` objects.
 
 ## Module Overview
 
@@ -117,7 +183,10 @@ Also discovers level-wide `.parallax-layer` children, moves them under an intern
 Represents a single screen within the level. Collects solid objects, interactables, receivers and screen-local parallax props, registers nearby solids/interactables with the player and updates objects when the player is present.
 
 ### `levelParallax.js`
-Level-wide decorative parallax runtime. Interprets `z-index` or `z-*` classes as the default depth control, then converts camera scroll into stable layer transforms without requiring layers to live inside `.screen` elements.
+Level-wide decorative parallax runtime. Interprets `z-index` or `z-*` classes as the default depth control, then converts camera scroll into stable layer transforms without requiring layers to live inside `.screen` elements. Supports manual `skewX`/`skewY` transforms through `data-plax-skew-x` and `data-plax-skew-y`, and the horizon-driven ground/plane modes described in [Horizon Parallax](#horizon-parallax).
+
+### `horizon.js`
+Shared perspective model for horizon-driven layers. Reads `data-horizon*` from the `.level`, measures the camera metrics, and each frame computes the horizon position, vanishing point and ground distance that `levelParallax.js` uses to derive depth, scale and plane transforms.
 
 ### `levelObjects.js`
 Defines in‑level object types:

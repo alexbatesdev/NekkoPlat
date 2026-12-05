@@ -7,10 +7,27 @@ import {
   getOnclickHandlerFromElement,
 } from "./onclickExecutor.js";
 
+function parseParallaxNumber(value, fallback = 0) {
+  const parsed = parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function resolveParallaxBaseTransform(element) {
+  if (element.style.transform) {
+    return element.style.transform;
+  }
+
+  const transform = window.getComputedStyle(element).transform;
+  return transform && transform !== "none" ? transform : "";
+}
+
 export class LevelObject {
   constructor(element) {
     this.element = element;
     this.enabled = true;
+    this.parallaxSkewX = parseParallaxNumber(element.dataset.plaxSkewX);
+    this.parallaxSkewY = parseParallaxNumber(element.dataset.plaxSkewY);
+    this.parallaxBaseTransform = resolveParallaxBaseTransform(element);
     if (this.element.classList.contains("disabled")) {
       this.enabled = false;
       this.element.style.opacity = "0.5";
@@ -114,9 +131,25 @@ export class LevelObject {
     if (this.element.classList.contains("noplax-x")) {
       xOffset = 0;
     }
-    this.element.style.transform = `translate(${xOffset}px, ${yOffset}px) scale(${
-      1 + parallaxSpeed
-    })`;
+
+    const transformParts = [
+      `translate(${xOffset}px, ${yOffset}px)`,
+      `scale(${1 + parallaxSpeed})`,
+    ];
+
+    if (this.parallaxSkewX !== 0) {
+      transformParts.push(`skewX(${xOffset * this.parallaxSkewX}deg)`);
+    }
+
+    if (this.parallaxSkewY !== 0) {
+      transformParts.push(`skewY(${yOffset * this.parallaxSkewY}deg)`);
+    }
+
+    if (this.parallaxBaseTransform) {
+      transformParts.push(this.parallaxBaseTransform);
+    }
+
+    this.element.style.transform = transformParts.join(" ");
   }
 }
 

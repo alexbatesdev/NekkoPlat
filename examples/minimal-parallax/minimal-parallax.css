@@ -32,3 +32,43 @@
     border-radius: 50%;
     background-color: #ffd23f;
 }
+
+.road {
+    /* Top edge sits on the horizon, bottom on the ground line (the floor's top, matching
+       data-ground on the level); the apex of the triangle is the vanishing point. */
+    --road-width: 25%;
+    --horizon-height: 50%;
+    top: calc(100% - var(--horizon-height));
+    left: calc(50% - (var(--road-width) / 2));
+    width: var(--road-width);
+    height: calc(var(--horizon-height) - var(--floor-height, 50px));
+    background-color: #494b50;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+/* Authored at its nearest size; the horizon system scales it by depth. left is where it stands
+   on the ground line: just outside the road's near edge (40.5vw from the road's centre line). */
+.street-lamp {
+    width: 12px;
+    height: 160px;
+    background-color: #8a8d93;
+}
+
+.lamp-left {
+    left: calc(50% - 40.5vw - 6px);
+}
+
+.lamp-right {
+    left: calc(50% + 40.5vw - 6px);
+}
+
+.street-lamp::before {
+    content: "";
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    width: 28px;
+    height: 28px;
+    transform: translateX(-50%);
+    background-color: #ffe14d;
+}

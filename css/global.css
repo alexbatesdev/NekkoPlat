@@ -188,6 +188,13 @@ position: absolute
     will-change: transform;
 }
 
+/* Created by levelParallax.js around data-plax-plane="3d" layers; carries their perspective. */
+.level-parallax-perspective {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
 #interactionBox {
     position: absolute;
     bottom: 0;

@@ -1,5 +1,6 @@
 import Screen from './screen.js';
 import LevelParallaxLayer from './levelParallax.js';
+import Horizon from './horizon.js';
 
 export default class Level {
     constructor(element_id) {
@@ -20,6 +21,13 @@ export default class Level {
         this.screens = [];
         this.parallaxLayers = [];
         this.parallaxRoot = null;
+        this.horizon = Horizon.fromLevel(this.element);
+        this.parallaxNeedsRefresh = true;
+        if (this.horizon) {
+            const markDirty = () => { this.parallaxNeedsRefresh = true; };
+            window.addEventListener('resize', markDirty);
+            window.addEventListener('load', markDirty);
+        }
         if (this.element.classList.contains('dynamic')) {
             this.initScreensDynamicWindowSize();
         } else if (this.element.classList.contains('initial')) {
@@ -148,7 +156,13 @@ export default class Level {
         const layerElements = Array.from(this.parallaxRoot.children)
             .filter(child => child.classList?.contains('parallax-layer'));
 
-        this.parallaxLayers = layerElements.map(layer => new LevelParallaxLayer(layer));
+        this.parallaxLayers = layerElements.map(layer => new LevelParallaxLayer(layer, this.horizon));
+    }
+
+    refreshParallax(cameraElement) {
+        if (this.horizon) this.horizon.refresh(cameraElement);
+        this.parallaxLayers.forEach(layer => layer.refresh());
+        this.parallaxNeedsRefresh = false;
     }
 
     reinitStyles() {
@@ -165,6 +179,9 @@ export default class Level {
 
     updateParallaxLayers(cameraElement) {
         if (!cameraElement || this.parallaxLayers.length === 0) return;
+
+        if (this.parallaxNeedsRefresh) this.refreshParallax(cameraElement);
+        if (this.horizon) this.horizon.update(cameraElement.scrollLeft, cameraElement.scrollTop);
 
         this.parallaxLayers.forEach(layer => {
             layer.update(cameraElement.scrollLeft, cameraElement.scrollTop);
