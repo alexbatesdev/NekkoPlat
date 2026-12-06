@@ -38,6 +38,7 @@ export default class Horizon {
         this.groundSpec = levelElement.dataset.ground;
         this.vanishSpec = levelElement.dataset.vanishX;
         this.follow = Math.min(1, Math.max(0, parseNumber(levelElement.dataset.horizonFollow, DEFAULT_FOLLOW)));
+        this.perspectiveSpec = levelElement.dataset.perspective;
 
         this.viewWidth = 0;
         this.viewHeight = 0;
@@ -45,6 +46,10 @@ export default class Horizon {
         this.horizonAtLowest = 0;
         this.groundAtLowest = 0;
         this.groundDistanceAtLowest = 1;
+        // Perspective distance P: how far the eye is from the screen, in the same "world px" as
+        // everything lying on the ground. A ground point `s` world px behind the ground line has
+        // depth k = P / (P + s).
+        this.perspective = 1;
         this.vanishX = 0;
 
         // Per-frame state
@@ -69,6 +74,13 @@ export default class Horizon {
             console.warn('NekkoPlat: data-ground must be below data-horizon; horizon layers will not render correctly.');
             this.groundDistanceAtLowest = 1;
         }
+
+        this.perspective = parseLength(this.perspectiveSpec, this.viewHeight, this.groundDistanceAtLowest);
+    }
+
+    // Depth of a ground point `distance` world px behind (positive) the ground line.
+    depthAtGroundDistance(distance) {
+        return this.perspective / (this.perspective + distance);
     }
 
     update(scrollLeft, scrollTop) {

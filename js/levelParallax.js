@@ -2,6 +2,8 @@ const DEFAULT_Z_SENSITIVITY = 0.1;
 const MIN_DEPTH = 0;
 const MAX_DEPTH = 2;
 const GROUND_Z_RESOLUTION = 100;
+const DEFAULT_MIN_GROUND_DEPTH = 0.02;
+const MAX_GROUND_REPEATS = 400;
 
 function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
@@ -59,7 +61,7 @@ function resolveHorizonMode(element) {
         return plane.trim().toLowerCase() === '3d' ? 'plane-3d' : 'plane-skew';
     }
 
-    return element.hasAttribute('data-plax-ground') ? 'ground' : null;
+    return element.hasAttribute('data-plax-ground') || element.hasAttribute('data-plax-spacing') ? 'ground' : null;
 }
 
 export default class LevelParallaxLayer {
@@ -116,16 +118,14 @@ export default class LevelParallaxLayer {
         this.bottom = this.top + this.height;
 
         if (this.horizonMode === 'ground') {
-            const explicitDepth = parseNumericValue(this.element.dataset.plaxGround);
-            this.groundDepth = explicitDepth ?? this.horizon.depthAtLayoutY(this.bottom);
             this.groundX = this.resolveGroundX();
             this.element.style.transformOrigin = '50% 100%';
-            this.applyAutoZIndex(this.groundDepth, this.element);
+            this.buildGroundInstances();
         } else if (this.horizonMode === 'plane-skew') {
             this.element.style.transformOrigin = `50% ${this.horizon.horizonLayoutY - this.top}px`;
             this.applyAutoZIndex(this.horizon.depthAtLayoutY(this.top), this.element);
         } else {
-            const perspective = parseNumericValue(this.element.dataset.plaxPerspective) ?? this.horizon.groundDistanceAtLowest;
+            const perspective = parseNumericValue(this.element.dataset.plaxPerspective) ?? this.horizon.perspective;
             // The near edge sits at depth `near` (1 = ground line, >1 = in front of it), which is
             // `nearZ` px toward the viewer: depth = P / (P - z).
             const nearDepth = Math.max(0.01, parseNumericValue(this.element.dataset.plaxNear) ?? 1);
@@ -140,6 +140,47 @@ export default class LevelParallaxLayer {
             this.element.style.setProperty('--plane-reach', `${Math.ceil(2 * perspective * this.horizon.groundDistanceAtLowest)}px`);
             this.applyAutoZIndex(0, this.perspectiveWrapper);
         }
+    }
+
+    // A standing object is one instance at its own depth, or, with data-plax-spacing, a row of
+    // them every `spacing` world px back from `start` (default 0 = the ground line) until they
+    // are too far away to see (depth below data-plax-min-depth, default 0.02). World px are the
+    // same unit as a 3D plane's texture, so a spacing of 2 dash periods puts a lamp on every
+    // second dash. Clones are rebuilt on every refresh because the count follows the window size.
+    buildGroundInstances() {
+        this.clones?.forEach(clone => clone.remove());
+        this.clones = [];
+
+        const explicitDepth = parseNumericValue(this.element.dataset.plaxGround);
+        const spacing = parseNumericValue(this.element.dataset.plaxSpacing);
+        const instances = [];
+
+        if (!spacing || spacing <= 0) {
+            const depth = explicitDepth ?? this.horizon.depthAtLayoutY(this.bottom);
+            instances.push({ element: this.element, depth });
+        } else {
+            const start = parseNumericValue(this.element.dataset.plaxStart) ?? 0;
+            const minDepth = Math.max(0.001, parseNumericValue(this.element.dataset.plaxMinDepth) ?? DEFAULT_MIN_GROUND_DEPTH);
+            for (let n = 0; n < MAX_GROUND_REPEATS; n++) {
+                const depth = this.horizon.depthAtGroundDistance(start + n * spacing);
+                if (depth < minDepth) break;
+
+                let element = this.element;
+                if (n > 0) {
+                    element = this.element.cloneNode(true);
+                    element.removeAttribute('id');
+                    this.element.parentElement.insertBefore(element, this.clones.at(-1)?.nextSibling ?? this.element.nextSibling);
+                    this.clones.push(element);
+                }
+                instances.push({ element, depth });
+            }
+        }
+
+        instances.forEach(instance => {
+            instance.element.style.transformOrigin = '50% 100%';
+            this.applyAutoZIndex(instance.depth, instance.element);
+        });
+        this.instances = instances;
     }
 
     // Where an upright object stands on the ground line: its own authored x, or, with
@@ -208,18 +249,21 @@ export default class LevelParallaxLayer {
         this.writeTransform(transformParts);
     }
 
-    // Upright object standing on the ground. Its authored x is where it stands on the ground
-    // line; with depth it converges toward the vanishing point (which rides with the camera).
+    // Upright objects standing on the ground. Their authored x is where they stand on the ground
+    // line; with depth they converge toward the vanishing point (which rides with the camera).
     updateGround() {
         const { vanishXNow, horizonY, groundDistance } = this.horizon;
-        const depth = this.groundDepth;
-        const translateX = depth * this.groundX + (1 - depth) * vanishXNow - this.centerX;
-        const translateY = horizonY + depth * groundDistance - this.bottom;
 
-        this.writeTransform([
-            `translate(${translateX}px, ${translateY}px)`,
-            `scale(${Math.max(0, depth)})`
-        ]);
+        this.instances.forEach(({ element, depth }) => {
+            const translateX = depth * this.groundX + (1 - depth) * vanishXNow - this.centerX;
+            const translateY = horizonY + depth * groundDistance - this.bottom;
+            const parts = [
+                `translate(${translateX}px, ${translateY}px)`,
+                `scale(${Math.max(0, depth)})`
+            ];
+            if (this.baseTransform) parts.push(this.baseTransform);
+            element.style.transform = parts.join(' ');
+        });
     }
 
     // Flat ground plane approximated with one skew: each row slides at its own depth, which is

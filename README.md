@@ -130,6 +130,10 @@ Level attributes (on `.level`; horizon layers need `data-horizon`):
 - `data-vanish-x`: where the vanishing point sits on screen, as `%` of the viewport width or px.
   Default `50%`, the screen centre. It is a fixed spot on screen, so a road whose centre line is
   at the screen centre runs straight back, and veers sideways as the camera moves off it.
+- `data-perspective`: the perspective distance `P` (px, or `%` of the viewport height). Default:
+  the distance from the horizon down to the ground line. It defines the "world px" used by 3D
+  plane textures and by `data-plax-spacing`: a ground point `s` world px behind the ground line
+  has depth `k = P / (P + s)`. Larger values flatten the scene; smaller values make it converge faster.
 
 Layer attributes (on `.parallax-layer`):
 - `data-plax-ground`: marks an upright object standing on the ground. Its depth comes from
@@ -137,6 +141,14 @@ Layer attributes (on `.parallax-layer`):
   x is where it stands on the ground line, and it converges toward the vanishing point with depth.
   It is scaled by depth about its bottom centre, so author it at its nearest size. Depth, scale
   and z-order (nearer draws over farther, unless you set a `z-*`) are all derived.
+- `data-plax-spacing`: repeats a ground object every N world px back from the ground line to
+  the horizon, so the copies look equally spaced along the ground (hand-picked depths bunch
+  up toward the horizon). It implies `data-plax-ground`, so you don't need both. The engine
+  clones the element, one per step, until its depth drops below `data-plax-min-depth`
+  (default `0.02`), and rebuilds the clones when the window resizes. World px are the same
+  unit as a 3D plane's texture, so a spacing that is a multiple of a road's dash period
+  lines lamps up with the dashes. `data-plax-start` (world px, default `0`) shifts the first
+  copy back from the ground line. Clones drop the `id`, so use classes for styling.
 - `data-plax-on` / `data-plax-lane`: place a ground object relative to another layer instead of
   by its own x. `data-plax-on="#main-road"` names the layer, and `data-plax-lane` is the spot
   across it in half-widths from its centre line (`-1` = its left edge, `0` = centre, `1` = its
@@ -180,7 +192,7 @@ floor's top edge sit on `data-ground`, then copy in the road (and lamps):
 
 ```html
 <div class="parallax-layer road-plane" id="main-road" data-plax-plane="3d" data-plax-near="2"></div>
-<div class="parallax-layer street-lamp" data-plax-ground="0.55" data-plax-on="#main-road" data-plax-lane="-1.12"></div>
+<div class="parallax-layer street-lamp" data-plax-spacing="600" data-plax-on="#main-road" data-plax-lane="-1.12"></div>
 ```
 
 Move a road along the level with `style="--road-x: 30%"` (its centre, as a % of the level

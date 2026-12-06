@@ -43,16 +43,13 @@
                  the screen (data-plax-near). Its crosswalk sits where the player walks. -->
             <div class="parallax-layer road-plane" id="main-road" data-plax-plane="3d" data-plax-near="2"></div>
 
-            <!-- Lamps beside the road: depth by data-plax-ground, sideways by lane (half-road-widths
-                 from the road's centre line, so they follow the road if you move or resize it). -->
-            <div class="parallax-layer street-lamp" data-plax-ground="0.3" data-plax-on="#main-road" data-plax-lane="-1.12"></div>
-            <div class="parallax-layer street-lamp" data-plax-ground="0.3" data-plax-on="#main-road" data-plax-lane="1.12"></div>
-            <div class="parallax-layer street-lamp" data-plax-ground="0.55" data-plax-on="#main-road" data-plax-lane="-1.12"></div>
-            <div class="parallax-layer street-lamp" data-plax-ground="0.55" data-plax-on="#main-road" data-plax-lane="1.12"></div>
-            <div class="parallax-layer street-lamp" data-plax-ground="0.8" data-plax-on="#main-road" data-plax-lane="-1.12"></div>
-            <div class="parallax-layer street-lamp" data-plax-ground="0.8" data-plax-on="#main-road" data-plax-lane="1.12"></div>
-            <div class="parallax-layer street-lamp" data-plax-ground="1" data-plax-on="#main-road" data-plax-lane="-1.12"></div>
-            <div class="parallax-layer street-lamp" data-plax-ground="1" data-plax-on="#main-road" data-plax-lane="1.12"></div>
+            <!-- Lamps beside the road. data-plax-spacing repeats each one every 600 world px (the
+                 unit the road's dashes use: 3 dash periods) all the way back to the horizon, so
+                 they look equally spaced along the ground. Sideways, data-plax-lane is in
+                 half-road-widths from the road's centre line, so they follow the road if you
+                 move or resize it. -->
+            <div class="parallax-layer street-lamp" data-plax-spacing="600" data-plax-on="#main-road" data-plax-lane="-1.12"></div>
+            <div class="parallax-layer street-lamp" data-plax-spacing="600" data-plax-on="#main-road" data-plax-lane="1.12"></div>
 
             <div class="screen">
                 <div id="player" style="width: 50px; height: 50px; background: hotpink;">
