@@ -1,0 +1,35 @@
+/*
+    Scene around the road: sky, grass and an invisible collision floor. The road itself and the
+    lamps come from ../../css/road.css.
+*/
+
+/* Collision only: the walkable strip at the ground line. What you see below the player's feet
+   is the foreground of the road and the grass. Keep its height in step with data-ground. */
+.floor {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 160px;
+}
+
+/* Spans the level from the top to the horizon (data-horizon is 42%) */
+.sky {
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 42%;
+    background: linear-gradient(to bottom, #6fb6ee, #cfeaf8);
+}
+
+/* A skew plane because it lies on the ground, so it follows the horizon even though it is a flat
+   colour. It spans from the horizon to the bottom of the level, and overshoots the level
+   sideways (symmetrically, so its centre stays put) because a skewed plane slides sideways by
+   up to a few screens at its nearest rows and would otherwise show a gap at the edge. */
+.grass {
+    top: 42%;
+    left: -100%;
+    width: 300%;
+    height: 58%;
+    background: linear-gradient(to bottom, #a6d493, #5da24b 25%);
+}

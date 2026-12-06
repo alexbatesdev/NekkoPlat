@@ -137,6 +137,11 @@ Layer attributes (on `.parallax-layer`):
   x is where it stands on the ground line, and it converges toward the vanishing point with depth.
   It is scaled by depth about its bottom centre, so author it at its nearest size. Depth, scale
   and z-order (nearer draws over farther, unless you set a `z-*`) are all derived.
+- `data-plax-on` / `data-plax-lane`: place a ground object relative to another layer instead of
+  by its own x. `data-plax-on="#main-road"` names the layer, and `data-plax-lane` is the spot
+  across it in half-widths from its centre line (`-1` = its left edge, `0` = centre, `1` = its
+  right edge), measured on the ground line. Lamps at `±1.12` stand just outside a road wherever
+  the road is placed or however wide it is.
 - `data-plax-plane`: marks a flat ground plane (road, floor), in one of two modes. The
   plane's horizontal centre is its axis and is carried toward the vanishing point.
 
@@ -144,12 +149,42 @@ Plane modes:
 - `data-plax-plane="skew"` (default): one 2D skew pivoting on the horizon. Cheap and flexible
   for hand-drawn art; the plane's top edge should sit on the horizon and its bottom on the
   ground line, and you draw any converging edges yourself (e.g. a triangle `clip-path` whose
-  apex is at the top centre). Textures do not foreshorten. See `examples/minimal-parallax/`.
+  apex is at the top centre). Textures do not foreshorten. A wide flat fill (grass) should
+  overshoot the level sideways, because rows below the ground line slide the other way and
+  can otherwise expose an edge. See `examples/minimal-parallax/`.
 - `data-plax-plane="3d"`: real CSS perspective. Author a flat rectangle: its width is its
   width at the ground line and its height is how far it reaches toward the horizon. Edges converge and
-  textures foreshorten on their own. Its near edge is pinned to the ground line. Use
-  `data-plax-perspective` (px) to change the perspective distance. Very tall planes cost
-  raster memory, and the far end is a flat edge you can hide with a mask. See `examples/minimal-horizon-3d/`.
+  textures foreshorten on their own. Its near edge is on the ground line unless you set
+  `data-plax-near`: the depth of the near edge, where `1` is the ground line and larger values
+  come toward the camera (`2` runs past the bottom of most screens), which gives you a
+  foreground in front of the player's line. The engine sets `--plane-ground-offset` on the
+  plane (the distance from its near edge back to the ground line, in the plane's own pixels),
+  so CSS can place texture on the ground line whatever the window size, e.g.
+  `background-position: 0 calc(100% - var(--plane-ground-offset))`. Use
+  `data-plax-perspective` (px) to change the perspective distance. Perspective stops a finite
+  plane short of the horizon (its far edge lands `P * D0 / (P + length)` below it, which is
+  10-20px for a few-thousand-px plane), and that gap shows against the ground. The engine sets
+  `--plane-reach` on the plane, the length at which the far edge is within half a pixel of the
+  horizon, so extend the plane with a cheap solid fill that long, e.g. an `::after` with
+  `bottom: 100%; height: var(--plane-reach)`. Keep textured gradients to a few thousand px.
+  See `examples/minimal-horizon-3d/`.
+
+### Reusable road
+
+`css/road.css` is an optional theme that turns a 3D plane into a finished road: asphalt, edge
+lines, a dashed centre line, a crosswalk centred on the ground line (where the player walks),
+a foreground that comes toward the camera, a far end that runs into the horizon, and street
+lamps. See `examples/minimal-road/` for a full scene, and the comment at the top of the
+stylesheet for how to drop it into a level. Set `data-horizon` and `data-ground` on the level, make the
+floor's top edge sit on `data-ground`, then copy in the road (and lamps):
+
+```html
+<div class="parallax-layer road-plane" id="main-road" data-plax-plane="3d" data-plax-near="2"></div>
+<div class="parallax-layer street-lamp" data-plax-ground="0.55" data-plax-on="#main-road" data-plax-lane="-1.12"></div>
+```
+
+Move a road along the level with `style="--road-x: 30%"` (its centre, as a % of the level
+width or a px length) and resize it with `--road-width`; lamps anchored to it follow.
 
 Horizon layers ignore `data-plax-depth`, `noplax-x`/`noplax-y` and the manual skew attributes.
 Horizon support is only for level-wide `.parallax-layer` elements, not screen-local `.plax` objects.

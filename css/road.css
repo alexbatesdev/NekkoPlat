@@ -1,0 +1,115 @@
+/*
+    Reusable road for horizon parallax levels (see README "Horizon Parallax"). Optional theme, like
+    platformer.css: global.css and the engine don't depend on it.
+
+    Needs `data-horizon` on the .level. Drop a road into any level as a direct child of .level:
+
+        <div class="parallax-layer road-plane" id="main-road"
+             data-plax-plane="3d" data-plax-near="2"></div>
+
+    and, optionally, lamps standing beside it (lane is in half-road-widths from its centre line):
+
+        <div class="parallax-layer street-lamp" data-plax-ground="0.35"
+             data-plax-on="#main-road" data-plax-lane="-1.1"></div>
+
+    Place the road along the level with `--road-x` (a % of the level width or a px length, centre
+    of the road; default 50%) and resize it with `--road-width`, both settable per road:
+
+        <div class="parallax-layer road-plane" style="--road-x: 30%; --road-width: 500px" ...>
+
+    The crosswalk is centred on the level's ground line (`data-ground`), which is where the
+    player's feet are, so the player walks along it. `data-plax-near` is how far the road comes
+    toward the camera in front of that line (1 = stops at the ground line, 2 = past the bottom of
+    most screens). The engine sets --plane-ground-offset on the plane so the crosswalk can sit on
+    the ground line whatever the window size is.
+*/
+
+.road-plane {
+    --road-x: 50%;
+    --road-width: 700px;
+    --road-length: 8000px;
+    --road-asphalt: #3d4046;
+    --road-paint: #ecebe4;
+    --road-edge-inset: 16px;
+    --road-edge-line: 9px;
+    --road-dash-length: 100px;
+    --road-dash-gap: 100px;
+    --road-dash-width: 9px;
+    --crosswalk-depth: 180px;
+    --crosswalk-bar: 38px;
+    --crosswalk-gap: 30px;
+
+    top: 0;
+    left: calc(var(--road-x) - var(--road-width) / 2);
+    width: var(--road-width);
+    height: var(--road-length);
+
+    background-color: var(--road-asphalt);
+    background-image:
+        /* solid edge lines */
+        linear-gradient(
+            to right,
+            transparent var(--road-edge-inset),
+            var(--road-paint) var(--road-edge-inset) calc(var(--road-edge-inset) + var(--road-edge-line)),
+            transparent calc(var(--road-edge-inset) + var(--road-edge-line))
+                calc(100% - var(--road-edge-inset) - var(--road-edge-line)),
+            var(--road-paint) calc(100% - var(--road-edge-inset) - var(--road-edge-line))
+                calc(100% - var(--road-edge-inset)),
+            transparent calc(100% - var(--road-edge-inset))
+        ),
+        /* crosswalk: zebra bars, a band centred on the ground line */
+        repeating-linear-gradient(
+            to right,
+            var(--road-paint) 0 var(--crosswalk-bar),
+            transparent var(--crosswalk-bar) calc(var(--crosswalk-bar) + var(--crosswalk-gap))
+        ),
+        /* dashed centre line, counted from the near edge so it never depends on the length */
+        repeating-linear-gradient(
+            to top,
+            var(--road-paint) 0 var(--road-dash-length),
+            transparent var(--road-dash-length) calc(var(--road-dash-length) + var(--road-dash-gap))
+        );
+    background-repeat: no-repeat, no-repeat, no-repeat;
+    background-size:
+        100% 100%,
+        100% var(--crosswalk-depth),
+        var(--road-dash-width) 100%;
+    background-position:
+        0 0,
+        0 calc(100% - var(--plane-ground-offset, 0px) + var(--crosswalk-depth) / 2),
+        50% 100%;
+}
+
+/*
+    Perspective stops a finite plane short of the horizon (its far edge lands P * D0 / (P + L)
+    below it), so the textured part is capped with plain asphalt that runs on to the horizon. The
+    engine sets --plane-reach for this: the length where the far edge is within half a pixel of the
+    horizon. A solid fill is cheap, so it can be that long.
+*/
+.road-plane::after {
+    content: "";
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    right: 0;
+    height: var(--plane-reach, 0px);
+    background: var(--road-asphalt);
+}
+
+/* Authored at its nearest size; the horizon system scales it by depth. */
+.street-lamp {
+    width: 12px;
+    height: 160px;
+    background-color: #8a8d93;
+}
+
+.street-lamp::before {
+    content: "";
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    width: 28px;
+    height: 28px;
+    transform: translateX(-50%);
+    background-color: #ffe14d;
+}

@@ -118,6 +118,7 @@ export default class LevelParallaxLayer {
         if (this.horizonMode === 'ground') {
             const explicitDepth = parseNumericValue(this.element.dataset.plaxGround);
             this.groundDepth = explicitDepth ?? this.horizon.depthAtLayoutY(this.bottom);
+            this.groundX = this.resolveGroundX();
             this.element.style.transformOrigin = '50% 100%';
             this.applyAutoZIndex(this.groundDepth, this.element);
         } else if (this.horizonMode === 'plane-skew') {
@@ -125,10 +126,38 @@ export default class LevelParallaxLayer {
             this.applyAutoZIndex(this.horizon.depthAtLayoutY(this.top), this.element);
         } else {
             const perspective = parseNumericValue(this.element.dataset.plaxPerspective) ?? this.horizon.groundDistanceAtLowest;
+            // The near edge sits at depth `near` (1 = ground line, >1 = in front of it), which is
+            // `nearZ` px toward the viewer: depth = P / (P - z).
+            const nearDepth = Math.max(0.01, parseNumericValue(this.element.dataset.plaxNear) ?? 1);
+            this.nearZ = perspective * (1 - 1 / nearDepth);
             this.perspectiveWrapper.style.perspective = `${perspective}px`;
             this.element.style.transformOrigin = '50% 100%';
+            // Lets CSS place texture (e.g. a crosswalk) on the ground line: distance from the
+            // plane's near edge back to the ground line, in the plane's own pixels.
+            this.element.style.setProperty('--plane-ground-offset', `${this.nearZ}px`);
+            // Length at which the far edge lands within about half a pixel of the horizon: on
+            // screen it sits P * D0 / (P + L) below it, so L = 2 * P * D0.
+            this.element.style.setProperty('--plane-reach', `${Math.ceil(2 * perspective * this.horizon.groundDistanceAtLowest)}px`);
             this.applyAutoZIndex(0, this.perspectiveWrapper);
         }
+    }
+
+    // Where an upright object stands on the ground line: its own authored x, or, with
+    // data-plax-on="#plane" and data-plax-lane, a spot relative to that layer's centre line
+    // in half-widths (-1 = its left edge, 0 = centre, 1 = its right edge).
+    resolveGroundX() {
+        const selector = this.element.dataset.plaxOn;
+        if (!selector) return this.centerX;
+
+        const anchor = this.horizon.levelElement.querySelector(selector);
+        if (!anchor) {
+            console.warn(`NekkoPlat: data-plax-on target not found: ${selector}`, this.element);
+            return this.centerX;
+        }
+
+        const lane = parseNumericValue(this.element.dataset.plaxLane) ?? 0;
+        const halfWidth = anchor.offsetWidth / 2;
+        return anchor.offsetLeft + halfWidth + lane * halfWidth;
     }
 
     // Nearer things draw over farther ones unless the author set a z-index.
@@ -184,7 +213,7 @@ export default class LevelParallaxLayer {
     updateGround() {
         const { vanishXNow, horizonY, groundDistance } = this.horizon;
         const depth = this.groundDepth;
-        const translateX = (1 - depth) * (vanishXNow - this.centerX);
+        const translateX = depth * this.groundX + (1 - depth) * vanishXNow - this.centerX;
         const translateY = horizonY + depth * groundDistance - this.bottom;
 
         this.writeTransform([
@@ -209,14 +238,15 @@ export default class LevelParallaxLayer {
     }
 
     // Flat ground plane in real CSS perspective. The wrapper's perspective-origin is the
-    // vanishing point and the plane lies `groundDistance` below it with its near edge on the
-    // ground line, so each row lands at depth k = P / (P + distance), matching the other modes.
+    // vanishing point and the plane lies `groundDistance` below it with its near edge at depth
+    // `data-plax-near` (default: on the ground line), so each row lands at depth
+    // k = P / (P - z), matching the other modes.
     updatePlane3d() {
         const { vanishXNow, horizonY, groundDistance } = this.horizon;
         this.perspectiveWrapper.style.perspectiveOrigin = `${vanishXNow}px ${horizonY}px`;
 
         this.writeTransform([
-            `translate3d(0px, ${horizonY + groundDistance - this.bottom}px, 0px)`,
+            `translate3d(0px, ${horizonY + groundDistance - this.bottom}px, ${this.nearZ}px)`,
             'rotateX(90deg)'
         ]);
     }
